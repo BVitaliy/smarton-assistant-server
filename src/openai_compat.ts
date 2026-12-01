@@ -158,6 +158,8 @@ export async function streamCompat(params: {
   messages: ClaudeMessage[];
   onText: (text: string) => void;
   signal: AbortSignal;
+  /** Змусити модель викликати саме цей tool (OpenAI `tool_choice`). */
+  forceTool?: string;
 }): Promise<DemoTurn> {
   const { config } = params;
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -189,6 +191,7 @@ async function request(
       stream: true,
       messages: toOpenAiMessages(params.system, params.messages),
       tools: toOpenAiTools(params.tools),
+      ...(params.forceTool ? { tool_choice: { type: "function", function: { name: params.forceTool } } } : {}),
     }),
   });
 

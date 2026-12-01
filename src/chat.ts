@@ -85,14 +85,30 @@ export async function handleChat(req: Request, res: Response, apiKey: string): P
       req.on("close", () => {
         if (!res.writableEnded) abort.abort();
       });
-      const turn = await streamCompat({
+      const compatParams = {
         config: provider,
         system: [tenant.systemPrompt(request.mode, request.locale), personalNote].filter(Boolean).join("\n\n"),
         tools: tenant.tools(request.mode) as never,
         messages: request.messages as never,
-        onText: (text) => send("text", { text }),
         signal: abort.signal,
-      });
+      };
+      let turn = await streamCompat({ ...compatParams, onText: (text) => send("text", { text }) });
+      let forcedCards = false;
+      if (promisedCardsWithoutCalling(turn.content, request.messages, tenant.tools(request.mode))) {
+        // «Ось кілька варіантів:» — і кінець ходу без show_cards (так робить
+        // Gemini). Ще один запит із примусовим show_cards; текст уже показано,
+        // тож від нього беремо лише виклик. Не вийшло — лишаємо як було.
+        try {
+          const forced = await streamCompat({ ...compatParams, onText: () => {}, forceTool: CARDS_TOOL });
+          const call = forced.content.find((b) => b.type === "tool_use" && b.name === CARDS_TOOL);
+          if (call) {
+            turn = { ...turn, content: [...turn.content, call], stopReason: "tool_use" };
+            forcedCards = true;
+          }
+        } catch (error) {
+          logger.warn("assistant.force_cards_failed", { tenant: tenant.id, error: String(error).slice(0, 300) });
+        }
+      }
       send("message", { content: turn.content, stop_reason: turn.stopReason, cached: false });
       res.end();
       logTurn({
@@ -101,6 +117,7 @@ export async function handleChat(req: Request, res: Response, apiKey: string): P
         provider: provider.kind,
         model: turn.model,
         stopReason: turn.stopReason,
+        forcedCards,
         usage: turn.usage,
         latencyMs: Date.now() - startedAt,
       });
@@ -182,6 +199,49 @@ export async function handleChat(req: Request, res: Response, apiKey: string): P
       res.status(status).json({ code, message });
     }
   }
+}
+
+const CARDS_TOOL = "show_cards";
+
+type AnyBlock = Record<string, unknown>;
+type AnyMessage = { role: string; content: unknown };
+
+/**
+ * Модель пообіцяла список («Ось кілька піц:») і завершила хід без карток.
+ * Умови навмисно вузькі: tenant має show_cards, у цій відповіді вже були
+ * tools (є з чого брати id), карток у ній ще не було, хід — лише текст, і
+ * текст закінчується двокрапкою.
+ */
+export function promisedCardsWithoutCalling(
+  content: AnyBlock[],
+  messages: AnyMessage[],
+  tools: { name: string }[],
+): boolean {
+  if (!tools.some((t) => t.name === CARDS_TOOL)) return false;
+  if (content.some((b) => b.type === "tool_use")) return false;
+  const text = content
+    .filter((b) => b.type === "text")
+    .map((b) => String(b.text ?? ""))
+    .join("")
+    .trim();
+  if (!/:\s*$/.test(text)) return false;
+
+  // Поточна відповідь — усе після останнього текстового питання юзера.
+  let start = messages.length - 1;
+  while (start >= 0 && !isUserText(messages[start])) start--;
+  const reply = messages.slice(start + 1);
+  const calls = reply.flatMap((m) =>
+    m.role === "assistant" && Array.isArray(m.content)
+      ? (m.content as AnyBlock[]).filter((b) => b.type === "tool_use")
+      : [],
+  );
+  return calls.length > 0 && !calls.some((b) => b.name === CARDS_TOOL);
+}
+
+function isUserText(message: AnyMessage): boolean {
+  if (message.role !== "user") return false;
+  if (typeof message.content === "string") return true;
+  return Array.isArray(message.content) && !(message.content as AnyBlock[]).some((b) => b.type === "tool_result");
 }
 
 /**

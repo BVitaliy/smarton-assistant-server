@@ -62,7 +62,7 @@ export function showActionButton(actions: readonly string[]): Anthropic.Beta.Bet
 export function showCards(kinds: readonly string[], what: string): Anthropic.Beta.BetaTool {
   return tool(
     "show_cards",
-    `Shows visual cards under your reply (${what}). Use it whenever you recommend or list such items: the app draws the cards from real data, so in your text give only a short reason why they fit, without repeating names, prices or other card details. Use only ids from tool results in this conversation. At most one call per reply.`,
+    `Shows visual cards under your reply (${what}). Use it whenever you recommend or list such items: the app draws the cards from real data, so in your text give only a short reason why they fit, without repeating names, prices or other card details. Use only ids from tool results in this conversation. Call it in the same step as the sentence that introduces the items; never end a reply with \"here are…:\" without calling it. At most one call per reply.`,
     {
       kind: { type: "string", enum: [...kinds], description: "What the ids refer to." },
       ids: {

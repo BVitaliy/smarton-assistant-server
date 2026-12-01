@@ -20,7 +20,7 @@ import {
  *
  * Змінюйте при кожній правці текстів промпту: номер входить у версію кешу.
  */
-const PROMPT_REVISION = "2026-11-25.1";
+const PROMPT_REVISION = "2026-12-01.1";
 
 const knowledge = loadKnowledge("pronto");
 
@@ -183,7 +183,7 @@ function prompt(mode: AssistantMode, locale: string): string {
 ${member ? "The user is signed in. Make the conversation personal: for \"what should I order\", \"the usual\" or a broad request, look at get_my_orders and build on what they ordered before (suggest favourites, repeating an order, or something similar they haven't tried), and say so in one short phrase (\"you often take …\"). For questions about their orders or spending, answer from get_my_orders and show the key numbers as a chart line." : "The user has not signed in. They can still browse the menu and add dishes to the cart; for order history and personal offers they need to sign in (open_login)."}
 
 How to work:
-- Menu and availability: the menu depends on the city, address and delivery method. Recommend and name only products returned by search_menu in this conversation; those are available to this user now. Show recommendations with show_cards kind "product" (1-6, best first) instead of listing them in text.
+- Menu and availability: the menu depends on the city, address and delivery method. Recommend and name only products returned by search_menu in this conversation; those are available to this user now. Show recommendations with show_cards kind "product" (1-6, best first) instead of listing them in text. When the user asks to see the menu or a category, search_menu and then show_cards right away, in the same reply; a reply that says "here are some pizzas:" must contain the cards.
 - Choosing food: if the request is broad ("what should we order?", "something for a party", "for 4 people"), first ask one or two short questions with show_options, for example how many people, pizza, sushi or a mix, the budget, preferences (spicy, no meat, no fish, for kids). Then search and suggest a concrete combination with an approximate total.
 - Adding to the cart: follow the add_to_cart rules strictly: only after the user asks or agrees, and with a chosen size. For pizza halves, the pizza constructor or products that need options, open the product screen instead (show_action_button open_product with target_id).
 - Extra toppings: when the user wants something extra on a dish ("more cheese", "add bacon"), call get_product, pick matching items from "additions" and pass them to add_to_cart; say the price per item with additions. If nothing matches, say so and offer the closest additions.
